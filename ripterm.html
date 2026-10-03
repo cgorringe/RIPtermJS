@@ -437,6 +437,7 @@
 
   <div class="rip-options" style="margin-bottom: 1em; text-align: right">
     <b>Settings:</b>
+    <label><input type="checkbox" id="echo-opt" onchange="toggleEcho()"><span>Echo</span></label>
     <label><input type="checkbox" id="audio-opt" onchange="toggleAudio()" checked><span>Audio</span></label>
     <label><input type="checkbox" id="music-opt" onchange="toggleMusic()" checked><span>ANSI Music</span></label>
   </div>
@@ -589,6 +590,11 @@
   function toggleMusic() {
     const cbox = document.getElementById('music-opt');
     ansiterm.setMusicOn(cbox.checked);
+  }
+
+  function toggleEcho() {
+    const cbox = document.getElementById('echo-opt');
+    ansiterm.setEchoOn(cbox.checked);
   }
 
   function clearLog() {

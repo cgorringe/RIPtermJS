@@ -28,6 +28,7 @@ class ANSIterm {
       'fgColor'       : 15,     // default white
       'bgColor'       : 0,      // default black
       'cursorColor'   : 15,     // default white
+      'echoOn'        : false,  // if true, echos sendToHost(text) to terminal
     };
 
     // assign or overwrite opts with passed-in options
@@ -71,6 +72,9 @@ class ANSIterm {
       // called once from any user interaction (audio fix for Safari)
       document.addEventListener('click', (e) => { this.initAudio() }, { once: true });
     }
+
+    // misc options
+    this.echoOn = this.opts.echoOn;
 
   } // end constructor
 
@@ -141,6 +145,12 @@ class ANSIterm {
   setMusicOn (flag) {
     this.log('trm', "Music " + (flag ? "ON" : "OFF"));
     this.musicOn = flag;
+  }
+
+  // Set true to echo keystrokes to the terminal.
+  setEchoOn (flag) {
+    this.log('trm', "Echo " + (flag ? "ON" : "OFF"));
+    this.echoOn = flag;
   }
 
 
@@ -272,7 +282,7 @@ class ANSIterm {
   async outputText (text) {
 
     if (typeof text !== "string") {
-      console.log("outputText() text is not a string");
+      this.log("err", "outputText() text is not a string");
       return;
     }
 
@@ -292,7 +302,7 @@ class ANSIterm {
   async outputBytes (bytes) {
 
     if ((bytes instanceof Uint8Array) !== true) {
-      console.log("outputBytes() bytes is not a Uint8Array");
+      this.log("err", "outputBytes() bytes is not a Uint8Array");
       return;
     }
     const tw = this.textWindow;
@@ -703,6 +713,18 @@ class ANSIterm {
     ret.TInfoS   = this.udTextDecoder.decode(bytes.slice(106, 128)).replace(/\0.*$/, '').trim(); // 22 chars
 
     return ret;
+  }
+
+  // Callback function for onHostCommand(). [see usage notes]
+  // Sends UTF-16 text to the remote host.
+  //
+  async sendToHost (text) {
+
+    if (this.echoOn) {
+      await this.outputText(text);
+    }
+
+    // TODO: send text to websocket
   }
 
 }

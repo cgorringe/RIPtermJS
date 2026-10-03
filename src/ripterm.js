@@ -224,6 +224,7 @@ class RIPterm {
     this.onOutputText = async (text) => { await term.outputText(text) }
     this.onOutputBytes = async (bytes) => { await term.outputBytes(bytes) }
     this.onInitAudio = (audio) => { term.initAudio(audio) }
+    this.onHostCommand = async (text) => { await term.sendToHost(text) } // TODO: not sure on async
   }
 
   /**
@@ -1722,7 +1723,7 @@ class RIPterm {
   }
 
   clearAllButtons () {
-    this.log('trm', "clearAllButtons()"); // DEBUG
+    //this.log('trm', "clearAllButtons()"); // DEBUG
     this.activateMouseEvents(false);
     this.buttons = [];
     this.bgi.mouseM = 0; // clear mouse buttons stuck as "pressed"
@@ -1795,7 +1796,7 @@ class RIPterm {
 
     // send host command immediately if pre-selected in a Radio or Checkbox group
     if ((button.flags & 1) && ((bstyle.flags & 16384) || (bstyle.flags2 & 1))) {
-      // the spec contradicts itself on this matter, so disabling this for now
+      // TODO: FIXME: the spec contradicts itself on this matter, so disabling this for now
       //this.sendHostCommand(host_cmd);
     }
 
