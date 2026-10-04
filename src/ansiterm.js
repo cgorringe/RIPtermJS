@@ -780,7 +780,7 @@ class ANSIterm {
     const specialKeys = {
       Backspace: "\x08",
       Tab:       "\x09",
-      Enter:     "\x0D\x0A", // TODO: "\x0D\x0A" (CR+LF) or send only ^M "\x0D" (CR)?
+      Enter:     "\x0D", // TODO: "\x0D\x0A" (CR+LF) or send only ^M "\x0D" (CR)?
       Escape:    "\x1B",
       Delete:    "\x7F",
       ArrowUp:   "\x1b[A",
