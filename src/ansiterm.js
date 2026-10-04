@@ -50,6 +50,14 @@ class ANSIterm {
       this.log('err', "ANSIterm() missing bgi!");
     }
 
+    // init canvas
+    if (args && ('canvasId' in args)) {
+      this.canvas = document.getElementById(args.canvasId);
+    }
+    else {
+      this.log('err', "ANSIterm() missing canvasId!");
+    }
+
     // init vars
     this.udTextDecoder = new TextDecoder("x-user-defined");
     this.resetVars();
@@ -75,6 +83,7 @@ class ANSIterm {
 
     // misc options
     this.echoOn = this.opts.echoOn;
+    this.initKeyboard();
 
   } // end constructor
 
@@ -273,8 +282,6 @@ class ANSIterm {
     }
   }
 
-
-
   // Callback function for onOutputText(). [see usage notes]
   // Displays text in the text window, including parsing ANSI escape sequences.
   // text is a JS UTF-16 String.
@@ -310,7 +317,6 @@ class ANSIterm {
     this.hideCursor();
 
     // vars
-    let x, y;
     const outer = this;
     const tw_width = tw.x + tw.width;
     const tw_height = tw.y + tw.height;
@@ -334,6 +340,11 @@ class ANSIterm {
 
       switch (outer.state) {
       case ST_TEXT:
+
+        if (byte === 0x08) {
+          // BS (Backspace) first, then draw over
+          outer.moveCursor({ col: outer.cp.col - 1 });
+        }
         // TODO: finish
         if (byte === 0x1B) { outer.state = ST_ESC; }      // ESC
         else if (byte === 0x0A) { outer.cp.row += 1; }    // LF
@@ -342,6 +353,9 @@ class ANSIterm {
         else if (byte === 0x1A) { outer.state = ST_EOF; } // EOF
         else if ((byte === 0x07) && (outer.audioOn)) { await outer.audio?.beep?.(); } // BEL
         else {
+          // draw a text character
+          const x = tw.x + ((outer.cp.col - 1) * tw.fontW);
+          const y = tw.y + ((outer.cp.row - 1) * tw.fontH);
           if ((x < tw_width) && (y < tw_height)) {
 
             // TODO: draw a bgcolor rectangle prior to drawing text (ignoring viewport)
@@ -357,6 +371,10 @@ class ANSIterm {
             //outer.log('ans', `byte:${byte} fontnum:${tw.fontnum} x:${x} y:${y}`); // DEBUG
           }
           outer.cp.col += 1;
+        }
+        if (byte === 0x08) {
+          // BS (Backspace) after drawn over
+          outer.moveCursor({ col: outer.cp.col - 1 });
         }
         outer.ansiBuf.length = 0;
         break;
@@ -639,9 +657,6 @@ class ANSIterm {
     // loop thru each byte
     for (let b of bytes) {
 
-      // x & y used in nextByte()
-      x = tw.x + ((this.cp.col - 1) * tw.fontW);
-      y = tw.y + ((this.cp.row - 1) * tw.fontH);
       await nextByte(b);
 
       // word wrap
@@ -715,6 +730,9 @@ class ANSIterm {
     return ret;
   }
 
+  ////////////////////////////////////////////////////////////////////////////////
+  // Keyboard and send methods.
+
   // Callback function for onHostCommand(). [see usage notes]
   // Sends UTF-16 text to the remote host.
   //
@@ -725,6 +743,64 @@ class ANSIterm {
     }
 
     // TODO: send text to websocket
+  }
+
+  // Set up canvas to receive keyboard events.
+  initKeyboard () {
+
+    this.log('ans', "initKeyboard()"); // DEBUG
+    if (!this.canvas) { return }
+
+    this.canvas.addEventListener("keydown", (event) => {
+      const text = this.keyToText(event);
+      if (text !== null) {
+        event.preventDefault();
+        this.sendToHost(text);
+      }
+    });
+    // <canvas> MUST have tabindex="0" to work!
+    this.canvas.focus(); // TEST
+  }
+
+  keyToText (event) {
+
+    //console.log(event.key); // DEBUG
+
+    // Handle CTRL keys.
+    if (event.ctrlKey && !event.altKey && !event.metaKey) {
+      const key = event.key.toUpperCase();
+      const code = key.charCodeAt(0);
+      if ((key.length === 1) && (code >= 64) && (code <= 95)) {
+        // return control code 0-31
+        // TODO: should we even send CTRL codes?
+        return String.fromCharCode(code - 64);
+      }
+    }
+
+    const specialKeys = {
+      Backspace: "\x08",
+      Tab:       "\x09",
+      Enter:     "\x0D\x0A", // TODO: "\x0D\x0A" (CR+LF) or send only ^M "\x0D" (CR)?
+      Escape:    "\x1B",
+      Delete:    "\x7F",
+      ArrowUp:   "\x1b[A",
+      ArrowDown: "\x1b[B",
+      ArrowRight:"\x1b[C",
+      ArrowLeft: "\x1b[D",
+      //Home:      "\x1b[H", // TODO: look into
+      //End:       "\x1b[F"  // TODO: look into
+    };
+
+    if (event.key in specialKeys) {
+      return specialKeys[event.key];
+    }
+
+    // Printable ASCII
+    if (event.key.length === 1) {
+      return event.key;
+    }
+
+    return null;
   }
 
 }

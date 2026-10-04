@@ -337,7 +337,7 @@
 
     <div id="canvas-view" class="rip-all-views" style="display: inherit">
       <div class="rip-frame rip-frame-height framed">
-        <canvas id="rip-canvas" class="rip-body rip-body-height" width="640" height="350"></canvas>
+        <canvas id="rip-canvas" class="rip-body rip-body-height" width="640" height="350" tabindex="0"></canvas>
       </div>
       <div class="rip-caption-area">
         <div class="rip-caption-left rip-options">
@@ -478,6 +478,7 @@
   ripterm.initFonts();
 
   const ansiterm = new ANSIterm({
+    canvasId: 'rip-canvas',
     bgi: ripterm.bgi,
     log: ripterm.log
   });
