@@ -106,6 +106,7 @@ class RIPterm {
       this.ripURL;          // v4 string
       this.ripStream;       // v4 stream (throttled)
       this.inStream;        // v4 stream
+      this.ripSocket;       // v4 websocket
       this.ripStopped = true;
       this.ripEnabled = true; // set to false to send all text to ANSI term
       this.outCommands = '';
@@ -329,6 +330,32 @@ class RIPterm {
     }
     else {
       this.log('trm', 'Must set "canvasId" and load a RIP first.');
+    }
+  }
+
+  // NOT DONE - NOT TESTED
+
+  async connect () {
+
+    this.log('trm', 'connect()');
+    if (this.ctx && this.ripSocket) {
+      this.isRunning = true;
+      if (this.refTimer) { window.clearTimeout(this.refTimer); this.refTimer = null; }
+      this.refTimer = window.setTimeout(() => { this.refreshCanvas() }, this.opts.refreshInterval);
+      // skip calling this.reloadStream() which causes Websocket to cancel (BUG) REMOVE
+      if (await this.playStream()) {
+        await this.stop();
+      }
+    }
+    else {
+      this.log('trm', 'Must set "canvasId" and load a RIP first.');
+    }
+  }
+
+  disconnect () {
+    this.log('trm', 'disconnect()');
+    if (this.ripSocket) {
+      this.closeWebsocket({ ws: this.ripSocket });
     }
   }
 
@@ -608,6 +635,115 @@ class RIPterm {
     }
   }
 
+  // NOT TESTED
+  async openWebsocket (url) {
+
+    if (typeof url !== "string") { return; }
+
+    this.log('trm', `open Websocket: ${url}`);
+    this.ripFile = undefined;
+    this.ripURL = undefined;
+
+    // TODO: may need more checks below
+
+    // open a new websocket
+    const ws = new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    this.ripSocket = ws;
+    const stream = this.websocketStream(ws);
+    await this.setupStream(stream);
+
+    return ws;
+  }
+
+  // TODO: split this in two (move some to openWebsocket?) DONE?
+  // NOT TESTED
+  websocketStream (ws) {
+
+    //console.log(`websocketStream(): ${url}`); // DEBUG TEST
+    console.log(`websocketStream()`); // DEBUG TEST
+
+    let controller;
+    let closed = false;
+
+    ws.onclose = () => {
+      console.log(`ws.onclose: closed=${closed ? "true" : "false"}`); // DEBUG TEST
+      if (closed) return;
+      closed = true;
+      controller?.close();
+    };
+
+    ws.onerror = (err) => {
+      console.log(`ws.onclose: closed=${closed ? "true" : "false"}, err=${err}`); // DEBUG TEST
+      if (closed) return;
+      closed = true;
+      controller?.error(err);
+    };
+
+    ws.onmessage = (event) => {
+      //console.log(`ws.onmessage: closed=${closed ? "true" : "false"}`); // DEBUG TEST
+      if (closed) return;
+      // now it never gets passed being closed here, even though many bytes were received! (FIXED) REMOVE
+
+      const data = new Uint8Array(event.data);
+
+
+      //console.log(data); // DEBUG TEST: this is receiving bytes!
+      const dtext = data.join(','); // DEBUG TEST
+      console.log(`onmessage: ${dtext}`); // DEBUG TEST
+
+      controller?.enqueue(data);
+      // What does this mean??
+      // TypeError: ReadableStreamDefaultController is not in a state where chunk can be enqueued
+      //controller.enqueue(new Uint8Array(event.data)); // REMOVE
+
+      // FIXME: I'm stuck here with this error (FIXED?)
+
+      // also the data isn't being forwarded to this.ripStream ?
+      // IT WORKS NOW! (must load "ANSI Terminal" RIP first)
+
+    };
+
+    return new ReadableStream({
+      start(ctr) {
+        console.log(`ReadableStream start()`); // DEBUG TEST
+        controller = ctr;
+      },
+
+      cancel() {
+        console.log(`ReadableStream cancel()`); // DEBUG TEST
+        closed = true;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        if (ws && (ws.readyState === WebSocket.OPEN)) {
+          ws.close();
+        }
+      },
+
+      /*
+      pull() {
+        if (ws && (ws.readyState === WebSocket.OPEN)) {
+          // send a resume signal?
+        }
+      },
+      */
+    });
+  }
+
+  // NOT TESTED
+  closeWebsocket (defaults = {}) {
+    this.log('trm', 'closeWebsocket()'); // DEBUG
+    const {
+      ws = this.ripSocket
+    } = defaults;
+    if (ws) {
+      ws.close();
+      this.ripSocket = null; // TODO: ?
+      this.log('trm', 'Websocket closed'); // DEBUG
+    }
+  }
+
   // 'speed' can be an int or a string
   // if string, may have 2 parts "auto <num>" where num is seconds to play entire file.
   //
@@ -781,6 +917,7 @@ class RIPterm {
         // don't throttle stream
         this.ripStream = stream;
       }
+      // TODO: should return stream, assign to ripStream outside function?
     }
   }
 

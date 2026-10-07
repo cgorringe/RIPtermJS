@@ -162,6 +162,11 @@ class ANSIterm {
     this.echoOn = flag;
   }
 
+  // TODO: needs checks
+  setWebsocket (ws) {
+    this.websocket = ws;
+  }
+
 
   ////////////////////////////////////////////////////////////////////////////////
   // Cursor methods
@@ -524,6 +529,7 @@ class ANSIterm {
           break;
         case 'H': // cursor position (CUP)
         case 'f': // horizontal vertical position (HVP)
+          // TODO FIXME: 0-based args?, but moveCursor() is 1-based
           n0 = parseInt(args[0]) || 1;
           n1 = parseInt(args[1]) || 1;
           outer.moveCursor({ row: n0, col: n1 });
@@ -640,9 +646,17 @@ class ANSIterm {
           outer.bgBold = bgB;
           break;
         }
+        /*
         case 'n': // "6n" device status report (DSR)
           // TODO: Send cursor position as "ESC[n;mR" where n is row, m is column.
+          // "255n" report screen size (e.g. "ESC 24;80R")
           break;
+        case 'r': // set scroll region
+          // ESC [ <top> ; <bottom> r
+          // ESC [ <top> r --> scroll from <top> to end of screen
+          // ESC [ r --> turn off scrolling region
+          break;
+        */
         case 's': // save cursor position
           outer.cpSaved = structuredClone(outer.cp);
           break;
@@ -651,6 +665,7 @@ class ANSIterm {
           break;
         default:
           outer.log('ans', `unknown CSI: ${csiText}`); // DEBUG
+          // unknown CSI: 0c
       }
     }
 
@@ -734,7 +749,7 @@ class ANSIterm {
   // Keyboard and send methods.
 
   // Callback function for onHostCommand(). [see usage notes]
-  // Sends UTF-16 text to the remote host.
+  // Converts UTF-16 text to bytes to send to the remote host.
   //
   async sendToHost (text) {
 
@@ -742,7 +757,23 @@ class ANSIterm {
       await this.outputText(text);
     }
 
-    // TODO: send text to websocket
+    // TODO: may need a try block to catch errors
+
+    // send text to websocket as bytes
+    const ws = this.websocket;
+    if (ws && (ws.readyState === WebSocket.OPEN)) {
+
+      // convert UTF-16 string to Uint8Array
+      const bytes = new Uint8Array(text.length);
+      for (let i = 0; i < text.length; i++) {
+        bytes[i] = text.charCodeAt(i) & 0xFF;
+      }
+      // DEBUG
+      const dtext = bytes.join(',');
+      console.log(`sendToHost: ${dtext}`);
+
+      ws.send(bytes);
+    }
   }
 
   // Set up canvas to receive keyboard events.
@@ -777,6 +808,7 @@ class ANSIterm {
       }
     }
 
+    // TODO: diffent codes need to be sent while in Doorway mode! [see bansi.txt]
     const specialKeys = {
       Backspace: "\x08",
       Tab:       "\x09",
@@ -788,7 +820,7 @@ class ANSIterm {
       ArrowRight:"\x1b[C",
       ArrowLeft: "\x1b[D",
       //Home:      "\x1b[H", // TODO: look into
-      //End:       "\x1b[F"  // TODO: look into
+      //End:       "\x1b[F"  // TODO: look into (should be 'ESC [ K')
     };
 
     if (event.key in specialKeys) {
