@@ -192,14 +192,16 @@ class ANSIterm {
     return this.cp;
   }
 
-  // row and col are 1-based
-  moveCursor ({ row, col }) {
-    if (typeof row === "number") {
-      this.cp.row = Math.max(1, row);
-    }
-    if (typeof col === "number") {
-      this.cp.col = Math.max(1, col);
-    }
+  // Move cursor to row and/or column (1-based),
+  // or relative to current location.
+  // TODO: what to do if off right edge or bottom row?
+  moveCursor ({ row, col, rowPlus, colPlus }) {
+    if (typeof row === "number") { this.cp.row = Math.max(1, row) }
+    if (typeof col === "number") { this.cp.col = Math.max(1, col) }
+    if (typeof rowPlus === "number") { this.cp.row += rowPlus }
+    if (typeof colPlus === "number") { this.cp.col += colPlus }
+    if (this.cp.row < 1) { this.cp.row = 1 }
+    if (this.cp.col < 1) { this.cp.col = 1 }
   }
 
   // Show visible cursor.
@@ -348,7 +350,7 @@ class ANSIterm {
 
         if (byte === 0x08) {
           // BS (Backspace) first, then draw over
-          outer.moveCursor({ col: outer.cp.col - 1 });
+          outer.moveCursor({ colPlus: -1 });
         }
         // TODO: finish
         if (byte === 0x1B) { outer.state = ST_ESC; }      // ESC
@@ -379,7 +381,7 @@ class ANSIterm {
         }
         if (byte === 0x08) {
           // BS (Backspace) after drawn over
-          outer.moveCursor({ col: outer.cp.col - 1 });
+          outer.moveCursor({ colPlus: -1 });
         }
         outer.ansiBuf.length = 0;
         break;
@@ -501,27 +503,27 @@ class ANSIterm {
       switch (cmd) {
         case 'A': // cursor up (CUU)
           n0 = parseInt(args[0]) || 1;
-          outer.moveCursor({ row: outer.cp.row - n0 });
+          outer.moveCursor({ rowPlus: -n0 });
           break;
         case 'B': // cursor down (CUD)
           n0 = parseInt(args[0]) || 1;
-          outer.moveCursor({ row: outer.cp.row + n0 });
+          outer.moveCursor({ rowPlus: n0 });
           break;
         case 'C': // cursor forward (CUF)
           n0 = parseInt(args[0]) || 1;
-          outer.moveCursor({ col: outer.cp.col + n0 });
+          outer.moveCursor({ colPlus: n0 });
           break;
         case 'D': // cursor back (CUB)
           n0 = parseInt(args[0]) || 1;
-          outer.moveCursor({ col: outer.cp.col - n0 });
+          outer.moveCursor({ colPlus: -n0 });
           break;
         case 'E': // cursor next line (CNL)
           n0 = parseInt(args[0]) || 1;
-          outer.moveCursor({ row: outer.cp.row + n0, col: 1 });
+          outer.moveCursor({ rowPlus: n0, col: 1 });
           break;
         case 'F': // cursor previous line (CPL)
           n0 = parseInt(args[0]) || 1;
-          outer.moveCursor({ row: outer.cp.row - n0, col: 1 });
+          outer.moveCursor({ rowPlus: -n0, col: 1 });
           break;
         case 'G': // cursor horizontal absolute (CHA)
           n0 = parseInt(args[0]) || 1;
