@@ -493,9 +493,9 @@ class ANSIterm {
     function runCSI (buf) {
 
       // format: ESC-[ (0x30-0x3F)* (0x20-0x2F)* (0x40-0x7E)
-      const csiText = outer.udTextDecoder.decode(new Uint8Array(buf));
-      const str = csiText.slice(0, -1);
-      const cmd = csiText.slice(-1);
+      const csi = outer.udTextDecoder.decode(new Uint8Array(buf));
+      const str = csi.slice(0, -1);
+      const cmd = csi.slice(-1);
       // args usually numbers, but sometimes '?' so store args as strings
       const args = str.split(";");
       let n0, n1;
@@ -531,12 +531,17 @@ class ANSIterm {
           break;
         case 'H': // cursor position (CUP)
         case 'f': // horizontal vertical position (HVP)
+          //outer.log('ans', `CSI ${csi} (cursor pos)`); // DEBUG  "H", "9;65H"...
           // TODO FIXME: 0-based args?, but moveCursor() is 1-based
           n0 = parseInt(args[0]) || 1;
           n1 = parseInt(args[1]) || 1;
+          // TEST converting 0-based to 1-based (row off by 1)
+          //n0 = (parseInt(args[0], 10) || 0) + 1;
+          //n1 = (parseInt(args[1], 10) || 0) + 1;
           outer.moveCursor({ row: n0, col: n1 });
           break;
         case 'J': // erase in display (ED)
+          outer.log('ans', `CSI ${csi} (erase in display)`); // DEBUG  "2J"
           if ((args[0] === '') || (args[0] === '0')) {
             // TODO: clear to end of screen
           }
@@ -549,20 +554,73 @@ class ANSIterm {
             outer.moveCursor({ row:1, col:1 });
           }
           break;
-        case 'K': // erase in line (EL)
-          // TODO
+        case 'K': // TODO: erase in line (EL)
+          outer.log('ans', `CSI ${csi} (erase in line)`); // DEBUG
+          /*
+            Defaults: p1 = 0
+            Erases from the current line according to the value pf p1
+            0 - Erase from the current position to the end of the line.
+            1 - Erase from the current position to the start of the line.
+            2 - Erase entire line.
+            Erased characters are set to the current attribute.
+          */
           break;
-        case 'S': // scroll up (SU)
-          // TODO
+        case 'L': // TODO: insert line(s)
+          outer.log('ans', `CSI ${csi} (insert lines)`); // DEBUG
+          /*
+          CSI [ p1 ] L
+            Insert Line(s)
+            Defaults: p1 = 1
+            Inserts p1 lines at the current line position.  The current line and
+            those after it are scrolled down and the new empty lines are filled with
+            the current attribute.
+          */
+        //case 'M': // delete line(s) or ANSI Music
+          // TODO: Currently doesn't reach here, but may need to cover "delete line" case!
+        //case 'N': // "ANSI" Music / not implemented
+        case 'P': // TODO: delete character
+          outer.log('ans', `CSI ${csi} (delete char)`); // DEBUG
+          /*
+          CSI [ p1 ] P
+            Delete Character
+            Defaults: p1 = 1
+            Deletes the character at the current position by shifting all characters
+            from the current column + p1 left to the current column.  Opened blanks
+            at the end of the line are filled with the current attribute.
+          */
           break;
-        case 'T': // scroll down (SD)
-          // TODO
+        case 'S': // TODO: scroll up (SU)
+          outer.log('ans', `CSI ${csi} (scroll up)`); // DEBUG
+          break;
+        case 'T': // TODO: scroll down (SD)
+          outer.log('ans', `CSI ${csi} (scroll down)`); // DEBUG
+          break;
+        case 'c': // device attributes
+          outer.log('ans', `CSI ${csi} (device attributes)`); // DEBUG "0c"
+          // where can I found out more about what this should return?
+          /*
+          CSI [ p1 ] c
+            Device Attributes
+            Defaults: p1 = 0
+            If p1 is 0, CTerm will reply with the sequence:
+            CSI [ = 67;84;101;114;109;pN... c
+            64;84;101;114;109 is the ASCII values of the "CTerm" string.  pN is the
+            CVS revision ID of CTerm with dots converted to semi-colons.
+            Use the CVS revision to detect if a specific feature is available.  If
+            you are adding features to a forked version of cterm, please do so by
+            adding an extra parameter to the end, not by incrementing any existing
+            one!
+          */
           break;
         case 'h': // set extensions
+          outer.log('ans', `CSI ${csi} (set extensions)`); // DEBUG "?25h" "?33h"
           if (args[0] === "?33") { outer.isBlinkToBright = true; } // blink to bright background
+          if (args[0] === "?25") { outer.textCursor({ enabled: true }) } // show the cursor
           break;
         case 'l': // clear extensions
+          outer.log('ans', `CSI ${csi} (clear extensions)`); // DEBUG "?25l"
           if (args[0] === "?33") { outer.isBlinkToBright = false; } // blink normal
+          if (args[0] === "?25") { outer.textCursor({ enabled: false }) } // hide the cursor
           break;
         case 'm': {
           // select graphic rendition (display attributes)
@@ -649,11 +707,11 @@ class ANSIterm {
           break;
         }
         /*
-        case 'n': // "6n" device status report (DSR)
-          // TODO: Send cursor position as "ESC[n;mR" where n is row, m is column.
-          // "255n" report screen size (e.g. "ESC 24;80R")
+        case 'n': // TODO: "6n" device status report (DSR)
+          // Send cursor position as "ESC[n;mR" where n is row, m is column.
+          // TODO: "255n" report screen size (e.g. "ESC 24;80R")
           break;
-        case 'r': // set scroll region
+        case 'r': // TODO: set scroll region
           // ESC [ <top> ; <bottom> r
           // ESC [ <top> r --> scroll from <top> to end of screen
           // ESC [ r --> turn off scrolling region
@@ -662,12 +720,17 @@ class ANSIterm {
         case 's': // save cursor position
           outer.cpSaved = structuredClone(outer.cp);
           break;
+
+        case 't': // set 24bit color (not supported)
+          // CSI n ; r ; g ; b 't'
+          // n: 0=background, 1=foreground. r/g/b: 0-255.
+          break;
+
         case 'u': // restore cursor position
           outer.cp = structuredClone(outer.cpSaved);
           break;
         default:
-          outer.log('ans', `unknown CSI: ${csiText}`); // DEBUG
-          // unknown CSI: 0c
+          outer.log('ans', `unknown CSI: ${csi}`); // DEBUG
       }
     }
 
@@ -816,7 +879,8 @@ class ANSIterm {
       Tab:       "\x09",
       Enter:     "\x0D", // TODO: "\x0D\x0A" (CR+LF) or send only ^M "\x0D" (CR)?
       Escape:    "\x1B",
-      Delete:    "\x7F",
+      //Delete:    "\x7F", // not sure
+      Delete:    "\x08", // send Backspace "\x08" ?
       ArrowUp:   "\x1b[A",
       ArrowDown: "\x1b[B",
       ArrowRight:"\x1b[C",
